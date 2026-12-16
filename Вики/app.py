@@ -10,6 +10,10 @@ from email.policy import default
 from http.cookies import SimpleCookie
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
+
+# Import the shared primitive even when launching this service independently.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from common.rate_limit import PersistentRateLimiter
 from urllib.parse import urlsplit, parse_qs, quote
 
 import db
@@ -21,8 +25,7 @@ HOST=os.getenv('OBWIKI_BIND','127.0.0.1')
 PORT=int(os.getenv('OBWIKI_PORT','8100'))
 BASE_URL=os.getenv('OBWIKI_BASE_URL',f'http://localhost:{PORT}').rstrip('/')
 SECURE=os.getenv('OBWIKI_SECURE_COOKIE','0')=='1'
-RATE=defaultdict(deque)
-LOCK=threading.Lock()
+_limiter=PersistentRateLimiter(db.DATA/'rate_limits.sqlite3')
 MAX_FORM=450_000
 MAX_UPLOAD=3*1024*1024
 
@@ -30,16 +33,7 @@ class BadRequest(Exception):pass
 class NoAccess(Exception):pass
 
 def throttle(ip,scope,limit=12,window=900):
-    stamp=time.monotonic()
-    with LOCK:
-        q=RATE[(ip,scope)]
-        while q and q[0]<stamp-window:q.popleft()
-        if len(q)>=limit:return False
-        q.append(stamp)
-        if len(RATE)>20000:
-            for k in list(RATE)[:5000]:
-                if not RATE[k] or RATE[k][-1]<stamp-window:RATE.pop(k,None)
-        return True
+    return _limiter.allow(ip,scope,limit,window)
 
 def integer(x,default=1,hi=999):
     try:return max(1,min(hi,int(x)))
