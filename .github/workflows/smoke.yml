@@ -25,6 +25,6 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile source files
-        run: python -m compileall -q "Сайт" "Форум" "Вики" dev.py tests
+        run: python -m compileall -q "Сайт" "Форум" "Вики" common dev.py tests
       - name: Run integration and repository tests
         run: python -m unittest discover -s tests -p 'test_*.py' -v
