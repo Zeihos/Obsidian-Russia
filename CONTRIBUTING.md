@@ -35,7 +35,7 @@
 Нужен Python 3.12+:
 
 ```bash
-python -m compileall -q "Сайт" "Форум" "Вики" dev.py tests
+python -m compileall -q "Сайт" "Форум" "Вики" common dev.py tests
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 

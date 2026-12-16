@@ -20,6 +20,10 @@ from contextlib import closing
 from http.cookies import SimpleCookie
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from pathlib import Path
+
+# Import the shared primitive even when launching this service independently.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from common.rate_limit import PersistentRateLimiter
 from urllib.parse import urlsplit,parse_qs
 
 import db
@@ -33,8 +37,7 @@ PORT=int(os.getenv('OBFORUM_PORT','8090'))
 SECURE=os.getenv('OBFORUM_SECURE_COOKIE','0')=='1'
 BASE_URL=os.getenv('OBFORUM_BASE_URL',f'http://localhost:{PORT}').rstrip('/')
 BODY_LIMIT=220_000
-LOCK=threading.Lock()
-RATE=defaultdict(deque)
+_limiter=PersistentRateLimiter(db.DATA/'rate_limits.sqlite3')
 
 MESSAGES={
  'welcome':'Добро пожаловать на форум OBSIDIAN RUSSIA!',
@@ -63,16 +66,7 @@ class Invalid(Exception):
 
 
 def ratelimit(ip,kind,limit=12,window=900):
-    current=time.monotonic()
-    with LOCK:
-        key=(ip,kind); arr=RATE[key]
-        while arr and arr[0]<current-window:arr.popleft()
-        if len(arr)>=limit:return False
-        arr.append(current)
-        if len(RATE)>15000:
-            for k in list(RATE)[:2000]:
-                if not RATE[k] or RATE[k][-1]<current-window:RATE.pop(k,None)
-        return True
+    return _limiter.allow(ip,kind,limit,window)
 
 
 def go(path):

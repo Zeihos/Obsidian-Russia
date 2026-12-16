@@ -6,10 +6,14 @@ import os, re, json, time, hmac, secrets, sqlite3, threading, hashlib, logging, 
 from collections import defaultdict, deque
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
+
+# Import the shared primitive even when launching this service independently.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from common.rate_limit import PersistentRateLimiter
 from urllib.parse import urlsplit, parse_qs, urlencode
 from http.cookies import SimpleCookie
 from html import escape
-from db import init_db, connect, now, new_token, get_session, hash_password, check_password, setting, settings
+from db import init_db, connect, now, new_token, get_session, hash_password, check_password, setting, settings, DATA_DIR
 import views as v
 import sso
 import recovery
@@ -24,23 +28,12 @@ SECURE=os.getenv('OBSIDIAN_SECURE_COOKIES','0')=='1'
 BASE_URL=os.getenv('OBSIDIAN_BASE_URL',f'http://localhost:{PORT}').rstrip('/')
 TRUST_PROXY=os.getenv('OBSIDIAN_TRUST_PROXY','0')=='1'
 BODY_LIMIT=64_000
-_lock=threading.Lock()
-_attempts=defaultdict(deque)
+_limiter=PersistentRateLimiter(DATA_DIR/'rate_limits.sqlite3')
 
 class BadRequest(Exception):pass
 
 def allowed(ip,key,max_hits=12,window=600):
-    # In-memory limits are supplemental and reset on restart.
-    t=time.monotonic();k=(ip,key)
-    with _lock:
-        q=_attempts[k]
-        while q and q[0]<t-window:q.popleft()
-        if len(q)>=max_hits: return False
-        q.append(t)
-        if len(_attempts)>10000:
-            for old in list(_attempts)[:1000]:
-                if not _attempts[old] or _attempts[old][-1]<t-window:_attempts.pop(old,None)
-        return True
+    return _limiter.allow(ip,key,max_hits,window)
 
 def valid_url(value):
     if not value:return True
