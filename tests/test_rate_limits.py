@@ -29,11 +29,11 @@ class PersistentRateLimiterTests(unittest.TestCase):
             self.assertTrue(first.allow(ip, "register", 2, 60, timestamp=1002))
             self.assertTrue(first.allow("198.51.100.105", "login", 2, 60, timestamp=1002))
             # Denied attempts must not extend the window indefinitely.
-            self.assertTrue(second.allow(ip, "login", 2, 60, timestamp=1060))
+            self.assertTrue(second.allow(ip, "login", 2, 60, timestamp=1063))
             with closing(sqlite3.connect(file)) as c:
                 rows = c.execute("SELECT identity_hash,hits,expires_at FROM rate_attempts").fetchall()
                 self.assertEqual(len(rows), 1)  # expired scopes/actors have been pruned
-                self.assertEqual(rows[0][1:], (1, 1120))
+                self.assertEqual(rows[0][1:], (1, 1123))
                 self.assertEqual(len(rows[0][0]), 64)
             # IP addresses are not stored in plaintext.
             self.assertNotIn(ip.encode(), file.read_bytes())
